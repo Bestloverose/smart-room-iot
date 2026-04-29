@@ -1,0 +1,208 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Smart Room AI Dashboard</title>
+    <script src="https://www.gstatic.com/firebasejs/8.10.0/firebase-app.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/8.10.0/firebase-database.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <style>
+        :root { --primary: #1976d2; --secondary: #ff7043; --success: #28a745; --danger: #dc3545; --bg: #f0f4f8; }
+        body { font-family: 'Segoe UI', Tahoma, sans-serif; background: linear-gradient(135deg, var(--bg) 0%, #e8f0f7 100%); margin: 0; padding: 20px; color: #333; }
+        .container { max-width: 1200px; margin: auto; }
+        h2 { background: linear-gradient(135deg, #1a237e, #1976d2); color: white; padding: 25px; border-radius: 15px; margin: 0 0 30px 0; box-shadow: 0 6px 20px rgba(0,0,0,0.15); font-size: 1.8em; letter-spacing: 0.5px; }
+        .grid-stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 15px; margin-bottom: 25px; }
+        .card { background: white; padding: 20px; border-radius: 15px; box-shadow: 0 4px 12px rgba(0,0,0,0.08); text-align: center; transition: all 0.3s ease; border-left: 5px solid var(--primary); }
+        .card:hover { transform: translateY(-5px); box-shadow: 0 8px 20px rgba(0,0,0,0.12); }
+        .card h3 { margin: 0 0 10px 0; font-size: 0.8em; color: #666; text-transform: uppercase; letter-spacing: 1px; }
+        .value { font-size: 2.2em; font-weight: bold; color: var(--primary); margin: 10px 0; }
+        .ai-section { background: linear-gradient(135deg, white 0%, #f8fbfd 100%); border-left: 5px solid var(--secondary); padding: 20px; border-radius: 15px; margin-bottom: 25px; display: flex; justify-content: space-between; align-items: center; box-shadow: 0 4px 12px rgba(0,0,0,0.08); gap: 20px; }
+        .ai-info { flex: 1; }
+        .ai-info h4 { margin: 0; color: var(--primary); font-size: 1.1em; font-weight: 700; }
+        .main-grid { display: grid; grid-template-columns: 3fr 1.2fr; gap: 25px; }
+        @media (max-width: 900px) { .main-grid { grid-template-columns: 1fr; } }
+        .chart-wrap, .table-wrap { background: white; padding: 25px; border-radius: 15px; box-shadow: 0 6px 20px rgba(0,0,0,0.1); overflow: hidden; border: 1px solid #e8f0f7; }
+        table { width: 100%; border-collapse: collapse; font-size: 0.85em; }
+        th { background: linear-gradient(135deg, #f1f3f5, #e8eef5); padding: 12px; color: #555; font-weight: 600; text-align: center; }
+        td { padding: 10px 8px; text-align: center; border-bottom: 1px solid #f0f0f0; }
+        .badge { padding: 4px 10px; border-radius: 15px; color: white; font-size: 0.75em; font-weight: bold; }
+        .badge.success { background: var(--success); }
+        .badge.warning { background: var(--danger); }
+        #firebase-status { display: inline-block; padding: 4px 10px; border-radius: 15px; font-size: 0.75em; font-weight: 600; background: #f0f0f0; }
+        @keyframes spin { from { transform: rotate(0deg); } to { transform: rotate(360deg); } }
+        .spinner { display: inline-block; animation: spin 1.5s linear infinite; color: #1976d2; margin-left: 10px; font-size: 1.8em; }
+        @keyframes pulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.5; } }
+        .pulse-text { animation: pulse 1.5s ease-in-out infinite; }
+    </style>
+</head>
+<body>
+
+<div class="container">
+    <h2>⚡ Energy AI Dashboard <span id="firebase-status" style="margin-left:15px;"> Connecting...</span></h2>
+    
+    <div class="grid-stats">
+        <div class="card" style="border-left-color:#ff7043;"><h3>🌡️ Temperature</h3><div class="value" id="temp-val" style="color:#ff7043;">--</div></div>
+        <div class="card" style="border-left-color:#1976d2;"><h3>💡 Light Level</h3><div class="value" id="ldr-val" style="color:#1976d2;">--</div></div>
+        <div class="card" style="border-left-color:#ffc107;"><h3>🚶 Absent Time</h3><div class="value" id="absent-val" style="color:#ffc107;">0s</div></div>
+        <div class="card" style="border-left-color:#28a745;"><h3>🔌 Room Status</h3><div id="room-status-badge" style="margin-top:10px;" class="badge success">Checking...</div></div>
+    </div>
+
+    <div class="ai-section">
+        <div class="ai-info">
+            <h4 style="margin:0; color:var(--primary);">✨ AI Insight (Fast Response Mode)</h4>
+            <p id="ai-status-msg" style="margin:5px 0 0 0; font-size:0.85em; color:#666;">สถานะ: พร้อมปกป้องพลังงาน</p>
+        </div>
+        <div style="text-align:right; background: linear-gradient(135deg, #f0f7ff 0%, #e3f2fd 100%); padding: 15px 20px; border-radius: 12px; border: 2px solid #90caf9; box-shadow: 0 4px 12px rgba(25,118,210,0.15); min-width: 250px;">
+            <p id="ai-text" style="margin:0 0 8px 0; font-size:0.9em; font-style:italic; color: #1976d2; font-weight: 600;">รอรับข้อมูลจากเซนเซอร์...</p>
+            <span id="loading-spinner" style="display:none;" class="spinner"><i class="fas fa-brain"></i></span>
+        </div>
+    </div>
+
+    <div class="main-grid">
+        <div class="chart-wrap">
+            <h4 style="margin:0 0 10px 0;">📊 Real-time Chart</h4>
+            <div style="position: relative; width: 100%; height: 500px;">
+                <canvas id="iotChart"></canvas>
+            </div>
+            <p id="firebase-debug" style="font-size:0.8em; color:#999; margin-top:10px; padding-top:10px; border-top:1px solid #eee;">Waiting for data...</p>
+        </div>
+        <div class="table-wrap">
+            <h4 style="margin:0 0 10px 0;">📝 Logs</h4>
+            <table>
+                <thead><tr><th>Time</th><th>Temp</th><th>LDR</th><th>Status</th></tr></thead>
+                <tbody id="history-body"></tbody>
+            </table>
+        </div>
+    </div>
+</div>
+
+<script>
+    // --- CONFIG ---
+    const GEMINI_API_KEY = "ใส่key";
+    const firebaseConfig = {
+        apiKey: "ใส่key",
+        databaseURL: "https://smartroom-iot-c50b3-default-rtdb.asia-southeast1.firebasedatabase.app/",
+        projectId: "smartroom-iot-c50b3"
+    };
+
+    firebase.initializeApp(firebaseConfig);
+    const db = firebase.database();
+    let currentLDR = 0, currentTemp = 0, currentAbsent = 0;
+    let lastUpdateTime = 0;
+    let isAnalyzing = false; 
+
+    // --- CHART ---
+    const ctx = document.getElementById('iotChart').getContext('2d');
+    const iotChart = new Chart(ctx, {
+        type: 'line',
+        data: { 
+            labels: [], 
+            datasets: [
+                { label: 'Temp (°C)', data: [], borderColor: '#ff7043', backgroundColor: 'rgba(255,112,67,0.05)', tension: 0.4, yAxisID: 'y', borderWidth: 2, fill: true },
+                { label: 'Light Level', data: [], borderColor: '#1976d2', backgroundColor: 'rgba(25,118,210,0.05)', tension: 0.4, yAxisID: 'y1', borderWidth: 2, fill: true }
+            ] 
+        },
+        options: { responsive: true, maintainAspectRatio: false, animation: false }
+    });
+
+    // --- AI FAST COMMAND FUNCTION ---
+    async function triggerAiEmergency() {
+        if (isAnalyzing) return;
+        isAnalyzing = true;
+
+        const aiText = document.getElementById('ai-text');
+        const spinner = document.getElementById('loading-spinner');
+
+        // [STEP 1] สั่งตัดไฟทันทีในระดับมิลลิวินาที
+        console.log("⚡ [FAST ACTION] Sending OFF command to Firebase...");
+        db.ref('/room/command').set("OFF"); 
+        
+        aiText.innerText = "🚨 ตรวจพบความผิดปกติ: สั่งตัดไฟทันที!";
+        aiText.classList.add('pulse-text');
+        spinner.style.display = "inline-block";
+
+        // [STEP 2] เรียก AI มาเจนเหตุผลประกอบ (ทำงานเบื้องหลัง)
+        const prompt = `ข้อมูลปัจจุบัน: อุณหภูมิ ${currentTemp}C, แสงไฟ ${currentLDR}, ไม่มีคนอยู่ ${currentAbsent} วินาที ระบบได้ตัดสินใจตัดไฟเพื่อความปลอดภัยและประหยัดพลังงาน ช่วยอธิบายสั้นๆ 1 ประโยคว่าทำไมการทำแบบนี้ถึงดีต่อผู้ใช้และสิ่งแวดล้อม`;
+
+        try {
+            const response = await fetch(`https://generativelanguage.googleapis.com/v1/models/gemini-1.5-flash:generateContent?key=${GEMINI_API_KEY}`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ contents: [{ parts: [{ text: prompt }] }] })
+            });
+
+            const result = await response.json();
+            if (result.candidates && result.candidates[0].content) {
+                const reason = result.candidates[0].content.parts[0].text;
+                aiText.classList.remove('pulse-text');
+                aiText.innerText = "💡 AI เหตุผล: " + reason;
+            }
+        } catch (e) {
+            aiText.innerText = "🚨 ตัดไฟสำเร็จ (AI ประมวลผลล้มเหลว)";
+        } finally {
+            spinner.style.display = "none";
+            // ปลดล็อคหลังจาก 10 วินาที เพื่อป้องกันการเรียกซ้ำรัวๆ
+            setTimeout(() => { isAnalyzing = false; }, 10000);
+        }
+    }
+
+    // --- DATA MONITORING ---
+    db.ref('.info/connected').on('value', (s) => {
+        const statusIndicator = document.getElementById('firebase-status');
+        const connected = s.val() === true;
+        statusIndicator.innerText = connected ? "🟢 Connected" : "🔴 Disconnected";
+        statusIndicator.style.color = connected ? "#28a745" : "#dc3545";
+    });
+
+    db.ref('/room/status').on('value', (s) => {
+        const d = s.val(); 
+        if(!d) return;
+
+        const now = Date.now();
+        if (now - lastUpdateTime < 2500) return;
+        lastUpdateTime = now;
+
+        currentLDR = d.ldr; currentTemp = d.temp; currentAbsent = d.time_absent_sec;
+        
+        document.getElementById('temp-val').innerText = d.temp + "°C";
+        document.getElementById('ldr-val').innerText = d.ldr;
+        document.getElementById('absent-val').innerText = d.time_absent_sec + "s";
+        
+        const badge = document.getElementById('room-status-badge');
+        
+        if (d.alert_forgot_light === 1) {
+            badge.className = "badge warning";
+            badge.innerText = "⚠️ WARNING";
+            // เข้าเงื่อนไขปุ๊บ ตัดไฟปั๊บ!
+            if (!isAnalyzing) triggerAiEmergency();
+        } else {
+            badge.className = "badge success";
+            badge.innerText = "✅ NORMAL";
+            if (!isAnalyzing) {
+                document.getElementById('ai-text').innerText = "✓ ห้องปกติและประหยัดพลังงาน";
+                db.ref('/room/command').set("ON");
+            }
+        }
+
+        // Update Chart
+        const now_time = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+        if(iotChart.data.labels.length > 8) { 
+            iotChart.data.labels.shift(); 
+            iotChart.data.datasets[0].data.shift(); 
+            iotChart.data.datasets[1].data.shift(); 
+        }
+        iotChart.data.labels.push(now_time);
+        iotChart.data.datasets[0].data.push(parseFloat(d.temp) || 0);
+        iotChart.data.datasets[1].data.push(parseInt(d.ldr) || 0);
+        iotChart.update('none');
+
+        const tbody = document.getElementById('history-body');
+        const statusIcon = d.alert_forgot_light ? '❌' : '✅';
+        tbody.insertAdjacentHTML('afterbegin', `<tr><td>${now_time}</td><td>${d.temp}°C</td><td>${d.ldr}</td><td>${statusIcon}</td></tr>`);
+        if(tbody.children.length > 8) tbody.lastElementChild.remove();
+    });
+</script>
+</body>
+</html>
